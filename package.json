@@ -1,0 +1,23 @@
+{
+  "name": "asztalfoglalo",
+  "version": "1.0.0",
+  "description": "Éttermi asztalfoglaló mini alkalmazás CI/CD pipeline-nal (DevOps projektfeladat)",
+  "private": true,
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "lint": "eslint .",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.15.0",
+    "globals": "^17.14.0"
+  }
+}

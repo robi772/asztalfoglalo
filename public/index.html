@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Asztalfoglaló</title>
+  <style>
+    :root {
+      --bg: #f6f4ef; --card: #ffffff; --text: #22252a; --muted: #666c75;
+      --line: #d9d5cb; --accent: #a23b2a; --accent-text: #ffffff;
+      --ok-bg: #e4f2e4; --ok-text: #1f5a25; --err-bg: #fbe5e1; --err-text: #8a2417;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #191b1f; --card: #23262b; --text: #eceae4; --muted: #a2a7b0;
+        --line: #3a3e45; --accent: #e0705c; --accent-text: #1a1210;
+        --ok-bg: #1d3320; --ok-text: #a9dbae; --err-bg: #40201b; --err-text: #f3b3a8;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--text);
+      font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    main { max-width: 720px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 1.7rem; }
+    h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    .lead { margin: 0 0 24px; color: var(--muted); }
+    section {
+      background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+      padding: 20px; margin-bottom: 20px;
+    }
+    form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    label { display: grid; gap: 4px; font-size: 0.9rem; color: var(--muted); }
+    input, select, button { font: inherit; padding: 9px 10px; border-radius: 6px; }
+    input, select { border: 1px solid var(--line); background: var(--bg); color: var(--text); width: 100%; }
+    button { border: 0; background: var(--accent); color: var(--accent-text); cursor: pointer; font-weight: 600; }
+    button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); padding: 4px 10px; font-weight: 500; }
+    form button { align-self: end; }
+    #message { margin: 14px 0 0; padding: 10px 12px; border-radius: 6px; display: none; }
+    #message.ok { display: block; background: var(--ok-bg); color: var(--ok-text); }
+    #message.err { display: block; background: var(--err-bg); color: var(--err-text); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    th { font-size: 0.85rem; color: var(--muted); font-weight: 600; }
+    .empty { color: var(--muted); margin: 0; }
+    footer { color: var(--muted); font-size: 0.85rem; text-align: center; }
+    code { font-family: ui-monospace, Consolas, monospace; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Asztalfoglaló</h1>
+  <p class="lead" id="opening">Asztalfoglalás az étterembe.</p>
+
+  <section>
+    <h2>Új foglalás</h2>
+    <form id="form">
+      <label>Név <input id="name" required maxlength="80" autocomplete="name"></label>
+      <label>Dátum <input id="date" type="date" required></label>
+      <label>Kezdés <select id="time" required></select></label>
+      <label>Létszám <input id="partySize" type="number" min="1" value="2" required></label>
+      <button type="submit">Foglalás</button>
+    </form>
+    <p id="message" role="status"></p>
+  </section>
+
+  <section>
+    <h2>Foglalások a kiválasztott napon</h2>
+    <div class="table-wrap">
+      <table id="list" hidden>
+        <thead><tr><th>Idő</th><th>Név</th><th>Fő</th><th>Asztal</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="empty" id="empty">Erre a napra még nincs foglalás.</p>
+  </section>
+
+  <footer>Verzió: <code id="version">…</code> · commit: <code id="commit">…</code></footer>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const dateInput = $('date');
+  const message = $('message');
+
+  function showMessage(text, kind) {
+    message.textContent = text;
+    message.className = kind;
+  }
+
+  function toMinutes(time) {
+    const [h, m] = time.split(':').map(Number);
+    return h * 60 + m;
+  }
+
+  function toTime(total) {
+    return String(Math.floor(total / 60)).padStart(2, '0') + ':' + String(total % 60).padStart(2, '0');
+  }
+
+  async function api(path, options) {
+    const response = await fetch(path, options);
+    const body = response.status === 204 ? null : await response.json();
+    if (!response.ok) {
+      throw new Error(body && body.error ? body.error.message : 'Ismeretlen hiba.');
+    }
+    return body;
+  }
+
+  async function loadReservations() {
+    const rows = await api('/api/reservations?date=' + encodeURIComponent(dateInput.value));
+    const tbody = $('list').querySelector('tbody');
+    tbody.replaceChildren();
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      for (const value of [r.time + '–' + r.endTime, r.name, r.partySize, r.tableId + '.']) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = 'Lemondás';
+      button.addEventListener('click', async () => {
+        try {
+          await api('/api/reservations/' + r.id, { method: 'DELETE' });
+          showMessage('Foglalás lemondva.', 'ok');
+          await loadReservations();
+        } catch (error) {
+          showMessage(error.message, 'err');
+        }
+      });
+      const td = document.createElement('td');
+      td.append(button);
+      tr.append(td);
+      tbody.append(tr);
+    }
+    $('list').hidden = rows.length === 0;
+    $('empty').hidden = rows.length !== 0;
+  }
+
+  $('form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    try {
+      const reservation = await api('/api/reservations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: $('name').value,
+          date: dateInput.value,
+          time: $('time').value,
+          partySize: Number($('partySize').value),
+        }),
+      });
+      showMessage(
+        'Sikeres foglalás: ' + reservation.tableId + '. asztal, ' + reservation.time + '–' + reservation.endTime + '.',
+        'ok',
+      );
+      await loadReservations();
+    } catch (error) {
+      showMessage(error.message, 'err');
+    }
+  });
+
+  dateInput.addEventListener('change', () => loadReservations().catch((e) => showMessage(e.message, 'err')));
+
+  (async () => {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Budapest' }).format(new Date());
+    dateInput.value = today;
+    dateInput.min = today;
+    try {
+      const [info, tables, health] = await Promise.all([api('/api/info'), api('/api/tables'), api('/health')]);
+      const latest = toMinutes(info.closingTime) - info.reservationMinutes;
+      for (let t = toMinutes(info.openingTime); t <= latest; t += info.timeStepMinutes) {
+        $('time').append(new Option(toTime(t), toTime(t)));
+      }
+      $('time').value = '18:00';
+      $('partySize').max = Math.max(...tables.map((table) => table.seats));
+      $('opening').textContent =
+        'Nyitva ' + info.openingTime + '–' + info.closingTime + ', egy foglalás ' +
+        info.reservationMinutes / 60 + ' órára szól, ' + tables.length + ' asztal.';
+      $('version').textContent = health.version;
+      $('commit').textContent = health.commit.slice(0, 7);
+      await loadReservations();
+    } catch (error) {
+      showMessage(error.message, 'err');
+    }
+  })();
+</script>
+</body>
+</html>
