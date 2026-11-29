@@ -2,6 +2,8 @@
 
 Éttermi asztalfoglaló mini alkalmazás teljes CI/CD pipeline-nal, folyamatos telepítéssel (Continuous Deployment). DevOps projektfeladat (GDE, 2026/2027).
 
+Éles példány: https://asztalfoglalo-latest.onrender.com (állapot: `/health`).
+
 Az üzleti logika szándékosan kicsi: a hangsúly azon van, hogy egy `git push` után a kód emberi beavatkozás nélkül jut el a futó, ellenőrzött alkalmazásig.
 
 ## Mit tud az alkalmazás
