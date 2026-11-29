@@ -106,7 +106,15 @@
     } catch {
       throw new Error('A szerver nem érhető el.');
     }
-    const body = response.status === 204 ? null : await response.json();
+    let body = null;
+    if (response.status !== 204) {
+      try {
+        body = await response.json();
+      } catch {
+        // While the platform wakes or swaps the instance it answers with HTML or plain text.
+        throw new Error('A szerver nem várt választ adott (HTTP ' + response.status + ').');
+      }
+    }
     if (!response.ok) {
       throw new Error(body && body.error ? body.error.message : 'Ismeretlen hiba.');
     }
@@ -173,7 +181,8 @@
 
   // A sleeping or just-replaced instance can drop the first requests, so the
   // start-up data is fetched with a few retries before an error is shown.
-  async function loadStartupData(attempts = 6, delayMs = 3000) {
+  // 12 attempts 5 s apart cover about a minute, the wake-up time of a free instance.
+  async function loadStartupData(attempts = 12, delayMs = 5000) {
     for (let attempt = 1; ; attempt += 1) {
       try {
         return await Promise.all([api('/api/info'), api('/api/tables'), api('/health')]);
@@ -181,7 +190,10 @@
         if (attempt >= attempts) {
           throw error;
         }
-        showMessage('A szerver indul, újrapróbálás… (' + attempt + '/' + (attempts - 1) + ')', 'err');
+        showMessage(
+          'A szerver ébred, ez akár egy percig is tarthat. Újrapróbálás… (' + attempt + '/' + (attempts - 1) + ')',
+          'err',
+        );
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }
