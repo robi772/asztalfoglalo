@@ -1,6 +1,6 @@
 # Asztalfoglaló
 
-Éttermi asztalfoglaló mini alkalmazás teljes CI/CD pipeline-nal. DevOps projektfeladat (GDE, 2026/2027).
+Éttermi asztalfoglaló mini alkalmazás teljes CI/CD pipeline-nal, folyamatos telepítéssel (Continuous Deployment). DevOps projektfeladat (GDE, 2026/2027).
 
 Az üzleti logika szándékosan kicsi: a hangsúly azon van, hogy egy `git push` után a kód emberi beavatkozás nélkül jut el a futó, ellenőrzött alkalmazásig.
 
@@ -21,12 +21,12 @@ Az adatok a memóriában élnek, újraindításkor elvesznek. Ez a mini alkalmaz
 |---|---|
 | `src/reservations.js` | Üzleti logika: ellenőrzések, asztalkiosztás, ütközésvizsgálat |
 | `src/app.js` | HTTP réteg (Express): útvonalak, hibakezelés |
-| `src/server.js` | Indítás, szabályos leállás `SIGTERM` jelre |
+| `src/server.js` | Indítás, graceful shutdown `SIGTERM` jelre |
 | `public/index.html` | Webes felület |
-| `test/` | Egységtesztek és API-tesztek (`node:test`) |
-| `scripts/smoke-test.sh` | Füstteszt: a várt build fut-e, működik-e a foglalás |
-| `Dockerfile` | Többlépcsős image build |
-| `.github/workflows/ci-cd.yml` | A pipeline definíciója |
+| `test/` | Unit tesztek és integrációs (API-) tesztek (`node:test`) |
+| `scripts/smoke-test.sh` | Smoke teszt: a várt build fut-e, működik-e a foglalás |
+| `Dockerfile` | Többszakaszos (multi-stage) konténerkép-build |
+| `.github/workflows/ci-cd.yml` | A pipeline definíciója (pipeline as code) |
 
 ## Futtatás helyben
 
@@ -78,14 +78,14 @@ A pipeline a `main` ágra érkező minden push hatására elindul. Pull requestn
 
 | Szakasz | Lépések | Mi állítja meg |
 |---|---|---|
-| **Lint és teszt** | `npm ci`, ESLint, egység- és API-tesztek | Kódhiba, bukó teszt |
-| **Build** | Docker image build, a commit azonosítója beépül az image-be | Sikertelen build |
-| **Füstteszt** | A kész image elindul a runneren, a szkript foglal és lemond rajta | Nem induló vagy hibásan működő artifact |
-| **Publikálás** | Image feltöltése a GitHub Container Registrybe (`:<commit>` és `:latest` címkével) | Jogosultsági hiba |
-| **Telepítés** | Render deploy hook hívása a pontos image címkével | Elutasított deploy |
-| **Ellenőrzés** | Füstteszt az élő címen: megvárja, hogy a `/health` az új commitot jelentse, majd foglal és lemond | Régi verzió maradt élesben, vagy az új nem működik |
+| **1. CI – lint és tesztek** | `npm ci`, statikus kódelemzés (ESLint), unit és integrációs (API-) tesztek | Kódhiba, bukó teszt |
+| **2. Konténerkép – build** | Konténerkép build, a commit azonosítója beépül a képbe | Sikertelen build |
+| **2. Konténerkép – smoke teszt** | A kész konténerkép elindul a runneren, a szkript foglal és lemond rajta | Nem induló vagy hibásan működő artifact |
+| **2. Konténerkép – publikálás** | Feltöltés a GitHub Container Registrybe (`:<commit>` és `:latest` taggel) | Jogosultsági hiba |
+| **3. CD – telepítés** | Render deploy hook hívása a pontos konténerkép-taggel | Elutasított deploy |
+| **3. CD – élő ellenőrzés** | Smoke teszt az éles címen: megvárja, hogy a `/health` az új commitot jelentse, majd foglal és lemond | Régi verzió maradt élesben, vagy az új nem működik |
 
-Ugyanaz az image jut el a tesztelt állapotból az éles környezetbe; a telepítés nem buildel újra. A pipeline csak akkor zöld, ha az új verzió bizonyíthatóan fut és kiszolgálja az üzleti funkciót.
+Ugyanaz a konténerkép jut el a tesztelt állapotból az éles környezetbe; a telepítés nem buildel újra. A pipeline csak akkor zöld, ha az új verzió bizonyíthatóan fut és kiszolgálja az üzleti funkciót.
 
 ### Artifactok
 
@@ -94,23 +94,23 @@ Minden futás a GitHub Actions felületén (a futás oldalán, "Artifacts") 30 n
 | Artifact | Tartalom |
 |---|---|
 | `test-results` | A tesztek eredménye JUnit XML formátumban |
-| `asztalfoglalo-image-<verzió>-<commit>` | A füstteszten átment Docker image (`.tar.gz`), `image-info.txt` (image, verzió, commit, build ideje), `SHA256SUMS` |
+| `asztalfoglalo-image-<verzió>-<commit>` | A smoke teszten átment konténerkép (`.tar.gz`), `image-info.txt` (kép, verzió, commit, build ideje), `SHA256SUMS` |
 
-A letöltött image így indítható Docker-rel, registry nélkül:
+A letöltött konténerkép így indítható Docker-rel, registry nélkül:
 
 ```
 docker load -i asztalfoglalo-1.0.0-<commit>.tar.gz
 docker run --rm -p 3000:3000 ghcr.io/robi772/asztalfoglalo:<teljes commit azonosító>
 ```
 
-A `main` ágon a futás összefoglalója a publikált image címkéit és digestjét is mutatja.
+A `main` ágon a futás összefoglalója a publikált konténerkép tagjeit és digestjét is mutatja.
 
 ## Telepítési környezet beállítása
 
 Egyszeri lépések. Amíg nincsenek kész, a telepítési job kimarad (`skipped`), a többi szakasz fut.
 
-1. **GitHub repository** létrehozása, a kód feltöltése a `main` ágra. Az első futás feltölti az image-et a GHCR-be.
-2. **Image elérhetővé tétele a Render számára.** Vagy a package láthatósága legyen publikus (GitHub → Packages → asztalfoglalo → Package settings), vagy a Renderben kell registry credential egy `read:packages` jogú személyes tokennel.
+1. **GitHub repository** létrehozása, a kód feltöltése a `main` ágra. Az első futás feltölti a konténerképet a GHCR-be.
+2. **A konténerkép elérhetővé tétele a Render számára.** Vagy a package láthatósága legyen publikus (GitHub → Packages → asztalfoglalo → Package settings), vagy a Renderben kell registry credential egy `read:packages` jogú személyes tokennel.
 3. **Render web service** létrehozása "Existing image" forrásból, image: `ghcr.io/<felhasználó>/asztalfoglalo:latest`. Health check útvonal: `/health`.
 4. A service beállításaiból a **Deploy Hook** URL bemásolása a repository `RENDER_DEPLOY_HOOK_URL` nevű secretjébe.
 5. Repository változók (Settings → Secrets and variables → Actions → Variables):

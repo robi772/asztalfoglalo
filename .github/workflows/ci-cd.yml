@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   test:
-    name: Lint és teszt
+    name: 1. CI – lint és tesztek
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,9 +27,9 @@ jobs:
           cache: npm
       - name: Függőségek telepítése
         run: npm ci
-      - name: Statikus kódellenőrzés
+      - name: Statikus kódelemzés (ESLint)
         run: npm run lint
-      - name: Egység- és API-tesztek
+      - name: Unit és integrációs (API-) tesztek
         run: npm run test:ci
       - name: Tesztjelentés mentése
         if: always()
@@ -40,7 +40,7 @@ jobs:
           retention-days: 30
 
   build:
-    name: Image build, füstteszt, publikálás
+    name: 2. Konténerkép – build, smoke teszt, publikálás
     needs: test
     runs-on: ubuntu-latest
     permissions:
@@ -51,7 +51,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Image neve és verziója
+      - name: Konténerkép neve és verziója
         id: meta
         run: |
           echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
@@ -59,7 +59,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@v4
 
-      - name: Docker image build
+      - name: Konténerkép build (többszakaszos Dockerfile)
         uses: docker/build-push-action@v7
         env:
           # Keep the artifact list to what the pipeline produces on purpose.
@@ -74,7 +74,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Füstteszt a kész image-en
+      - name: Smoke teszt a kész konténerképen
         env:
           IMAGE: ${{ steps.meta.outputs.image }}:${{ github.sha }}
         run: |
@@ -86,7 +86,7 @@ jobs:
         run: docker logs smoke || true
 
       # The tested image itself, as a downloadable artifact: `docker load -i <file>`.
-      - name: Image exportálása fájlba
+      - name: Konténerkép exportálása fájlba
         id: export
         env:
           IMAGE: ${{ steps.meta.outputs.image }}:${{ github.sha }}
@@ -108,7 +108,7 @@ jobs:
           ls -lh dist
           echo "name=asztalfoglalo-image-${VERSION}-${short}" >> "$GITHUB_OUTPUT"
 
-      - name: Image mentése artifactként
+      - name: Konténerkép mentése artifactként
         uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.export.outputs.name }}
@@ -125,7 +125,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Image publikálása
+      - name: Konténerkép publikálása (GHCR)
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           IMAGE: ${{ steps.meta.outputs.image }}
@@ -135,16 +135,16 @@ jobs:
           docker push "$IMAGE:latest"
           digest="$(grep -o 'sha256:[0-9a-f]\{64\}' push.log | tail -1 || true)"
           {
-            echo "### Publikált image"
+            echo "### Publikált konténerkép"
             echo ""
             echo "| | |"
             echo "|---|---|"
-            echo "| Címkék | \`$IMAGE:$GITHUB_SHA\`, \`$IMAGE:latest\` |"
+            echo "| Tagek | \`$IMAGE:$GITHUB_SHA\`, \`$IMAGE:latest\` |"
             echo "| Digest | \`$digest\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
-    name: Telepítés és ellenőrzés
+    name: 3. CD – telepítés és élő ellenőrzés
     needs: build
     # DEPLOY_ENABLED is a repository variable: the job stays skipped until the
     # target environment exists (see README, "Telepítési környezet beállítása").
@@ -179,7 +179,7 @@ jobs:
             exit 1
           fi
 
-      - name: Élő környezet ellenőrzése
+      - name: Smoke teszt az éles környezetben
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
