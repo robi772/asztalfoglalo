@@ -87,6 +87,24 @@ A pipeline a `main` ágra érkező minden push hatására elindul. Pull requestn
 
 Ugyanaz az image jut el a tesztelt állapotból az éles környezetbe; a telepítés nem buildel újra. A pipeline csak akkor zöld, ha az új verzió bizonyíthatóan fut és kiszolgálja az üzleti funkciót.
 
+### Artifactok
+
+Minden futás a GitHub Actions felületén (a futás oldalán, "Artifacts") 30 napig letölthető anyagot hagy:
+
+| Artifact | Tartalom |
+|---|---|
+| `test-results` | A tesztek eredménye JUnit XML formátumban |
+| `asztalfoglalo-image-<verzió>-<commit>` | A füstteszten átment Docker image (`.tar.gz`), `image-info.txt` (image, verzió, commit, build ideje), `SHA256SUMS` |
+
+A letöltött image így indítható Docker-rel, registry nélkül:
+
+```
+docker load -i asztalfoglalo-1.0.0-<commit>.tar.gz
+docker run --rm -p 3000:3000 ghcr.io/robi772/asztalfoglalo:<teljes commit azonosító>
+```
+
+A `main` ágon a futás összefoglalója a publikált image címkéit és digestjét is mutatja.
+
 ## Telepítési környezet beállítása
 
 Egyszeri lépések. Amíg nincsenek kész, a telepítési job kimarad (`skipped`), a többi szakasz fut.

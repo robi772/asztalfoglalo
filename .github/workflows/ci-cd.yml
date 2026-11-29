@@ -30,7 +30,14 @@ jobs:
       - name: Statikus kódellenőrzés
         run: npm run lint
       - name: Egység- és API-tesztek
-        run: npm test
+        run: npm run test:ci
+      - name: Tesztjelentés mentése
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results
+          path: test-results.xml
+          retention-days: 30
 
   build:
     name: Image build, füstteszt, publikálás
@@ -75,6 +82,38 @@ jobs:
         if: failure()
         run: docker logs smoke || true
 
+      # The tested image itself, as a downloadable artifact: `docker load -i <file>`.
+      - name: Image exportálása fájlba
+        id: export
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}:${{ github.sha }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          mkdir -p dist
+          docker save "$IMAGE" | gzip > "dist/asztalfoglalo-${VERSION}-${short}.tar.gz"
+          {
+            echo "image=${IMAGE}"
+            echo "version=${VERSION}"
+            echo "commit=${GITHUB_SHA}"
+            echo "image_id=$(docker image inspect --format '{{.Id}}' "$IMAGE")"
+            echo "built_at=$(date -u +%FT%TZ)"
+            echo "run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          } > dist/image-info.txt
+          (cd dist && sha256sum ./*.tar.gz > SHA256SUMS)
+          cat dist/image-info.txt
+          ls -lh dist
+          echo "name=asztalfoglalo-image-${VERSION}-${short}" >> "$GITHUB_OUTPUT"
+
+      - name: Image mentése artifactként
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.export.outputs.name }}
+          path: dist/
+          # Already gzip-compressed; zipping it again only costs time.
+          compression-level: 0
+          retention-days: 30
+
       - name: Bejelentkezés a GitHub Container Registrybe
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v4
@@ -89,8 +128,17 @@ jobs:
           IMAGE: ${{ steps.meta.outputs.image }}
         run: |
           docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
-          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA" | tee push.log
           docker push "$IMAGE:latest"
+          digest="$(grep -o 'sha256:[0-9a-f]\{64\}' push.log | tail -1 || true)"
+          {
+            echo "### Publikált image"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Címkék | \`$IMAGE:$GITHUB_SHA\`, \`$IMAGE:latest\` |"
+            echo "| Digest | \`$digest\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
     name: Telepítés és ellenőrzés

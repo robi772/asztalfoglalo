@@ -2,4 +2,6 @@ node_modules/
 coverage/
 .env
 *.log
+test-results.xml
+*.tar.gz
 .claude/
