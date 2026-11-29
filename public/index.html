@@ -185,7 +185,7 @@
   async function loadStartupData(attempts = 12, delayMs = 5000) {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await Promise.all([api('/api/info'), api('/api/tables'), api('/health')]);
+        return await Promise.all([api('/api/info'), api('/api/tables')]);
       } catch (error) {
         if (attempt >= attempts) {
           throw error;
@@ -204,7 +204,7 @@
     dateInput.value = today;
     dateInput.min = today;
     try {
-      const [info, tables, health] = await loadStartupData();
+      const [info, tables] = await loadStartupData();
       message.className = '';
       message.textContent = '';
       const latest = toMinutes(info.closingTime) - info.reservationMinutes;
@@ -216,8 +216,8 @@
       $('opening').textContent =
         'Nyitva ' + info.openingTime + '–' + info.closingTime + ', egy foglalás ' +
         info.reservationMinutes / 60 + ' órára szól, ' + tables.length + ' asztal.';
-      $('version').textContent = health.version;
-      $('commit').textContent = health.commit.slice(0, 7);
+      $('version').textContent = info.version;
+      $('commit').textContent = info.commit.slice(0, 7);
       await loadReservations();
     } catch (error) {
       showMessage(error.message, 'err');

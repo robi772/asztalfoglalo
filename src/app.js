@@ -31,8 +31,12 @@ function createApp({
     });
   });
 
+  // The web UI reads version and commit from here, not from /health: some
+  // browser privacy filters block URLs ending in /health.
   app.get('/api/info', (req, res) => {
     res.json({
+      version,
+      commit,
       openingTime: OPENING_TIME,
       closingTime: CLOSING_TIME,
       reservationMinutes: RESERVATION_MINUTES,

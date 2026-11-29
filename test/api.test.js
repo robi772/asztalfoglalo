@@ -48,6 +48,8 @@ test('GET /api/tables és /api/info', async () => {
   assert.deepEqual(tables, [{ id: 1, seats: 2 }, { id: 2, seats: 4 }]);
   const info = await (await fetch(`${baseUrl}/api/info`)).json();
   assert.equal(info.openingTime, '11:00');
+  assert.equal(info.version, '1.2.3');
+  assert.equal(info.commit, 'abc1234');
   assert.equal(info.reservationMinutes, 120);
 });
 
