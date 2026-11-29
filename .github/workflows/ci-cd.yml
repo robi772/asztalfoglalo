@@ -61,6 +61,9 @@ jobs:
 
       - name: Docker image build
         uses: docker/build-push-action@v7
+        env:
+          # Keep the artifact list to what the pipeline produces on purpose.
+          DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
           load: true
